@@ -1,6 +1,6 @@
 id = "hyperlinks"
 name = "Hyperlinks"
-version = "0.0.1"
+version = "0.0.2"
 schema_version = 1
 authors = ["Nikita Demin"]
 description = "Turn text into clickable links based on regex patterns."

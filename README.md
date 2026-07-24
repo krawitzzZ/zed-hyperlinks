@@ -22,6 +22,10 @@ downloaded automatically and the previously cached version is removed.
 
 Cmd-click (macOS) / Ctrl-click (Linux/Windows) a match to open the link.
 
+The server also reports a custom `hyperlink` semantic token for every match, which
+you can style to make matches visually stand out. See [Highlighting](#highlighting)
+below.
+
 ## Requirements
 
 - A recent version of Zed with LSP document link support.
@@ -71,6 +75,46 @@ language server's settings in your `settings.json`, under the `hyperlinkRules` a
 | `linkTarget`       | yes      | The link template. `$0` is the whole match, `$1`, `$2`, ... are capture groups. Use `\$` for a literal `$`.                              |
 | `linkPatternFlags` | no       | Extra JavaScript regex flags, e.g. `i` (case-insensitive) or `s` (dot matches newlines). The `g` flag is always applied.                 |
 | `languages`        | no       | List of LSP `languageId` strings to restrict the rule to (e.g. `["markdown", "plaintext"]`). If omitted/empty, the rule applies to all. |
+
+## Highlighting
+
+Zed does not visually style document links on its own, so by default a match is
+clickable but looks like ordinary text. To make matches stand out, the language
+server emits an LSP semantic token of the custom type `hyperlink` for every match
+(multi-line matches are split into one token per line, as LSP requires).
+
+Zed styles semantic tokens through
+[`semantic_token_rules`](https://zed.dev/docs/semantic-tokens). To highlight
+hyperlinks, do two things in your `settings.json`:
+
+1. Enable semantic tokens (they are **off by default**) by setting
+   `semantic_tokens` to `"combined"` (keep tree-sitter highlighting and overlay
+   semantic tokens) or `"full"`. You can set this globally or per-language.
+2. Add a rule matching the `hyperlink` token type under
+   `global_lsp_settings.semantic_token_rules`.
+
+```json
+{
+  "semantic_tokens": "combined",
+  "global_lsp_settings": {
+    "semantic_token_rules": [
+      {
+        "token_type": "hyperlink",
+        "underline": true,
+        "foreground_color": "#4c9df3"
+      }
+    ]
+  }
+}
+```
+
+Instead of a hardcoded color you can reference theme styles, e.g.
+`"style": ["link_uri", "link_text"]`; the first style found in your theme is used.
+See the [rule structure](https://zed.dev/docs/semantic-tokens#rule-structure) for
+all available properties (`background_color`, `font_weight`, `strikethrough`, ...).
+
+> Changing the `semantic_tokens` mode may require restarting the language server
+> (`editor: restart language server`) to take effect.
 
 ## Supported languages
 

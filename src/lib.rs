@@ -14,7 +14,7 @@ const SERVER_DIR_PREFIX: &str = "hyperlinks-server-";
 /// Bump this (and cut a matching `v<version>` release with a `main.js` asset in
 /// the server repo) to ship an updated server. On startup the extension
 /// downloads and caches this version, replacing any previously cached one.
-const SERVER_VERSION: &str = "0.0.1";
+const SERVER_VERSION: &str = "0.0.2";
 
 /// Name of the per-version cache directory for a given server version.
 fn version_dir(version: &str) -> String {
@@ -254,8 +254,11 @@ mod tests {
     #[test]
     fn pinned_constants_compose_consistently() {
         let dir = version_dir(SERVER_VERSION);
-        assert_eq!(script_path(&dir, SERVER_ASSET), "hyperlinks-server-0.0.1/main.js");
-        assert_eq!(release_tag(SERVER_VERSION), "v0.0.1");
+        assert_eq!(
+            script_path(&dir, SERVER_ASSET),
+            format!("{SERVER_DIR_PREFIX}{SERVER_VERSION}/{SERVER_ASSET}")
+        );
+        assert_eq!(release_tag(SERVER_VERSION), format!("v{SERVER_VERSION}"));
         assert!(!is_outdated_version_dir(&dir, &dir));
     }
 }
