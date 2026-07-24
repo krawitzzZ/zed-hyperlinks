@@ -7,6 +7,7 @@ use zed_extension_api::{
 const SERVER_NAME: &str = "hyperlinks";
 const SERVER_REPO: &str = "krawitzzZ/zed-hyperlinks-server";
 const SERVER_ASSET: &str = "main.js";
+const SERVER_DIR_PREFIX: &str = "hyperlinks-server-";
 
 /// Pinned version of the language server.
 ///
@@ -14,6 +15,26 @@ const SERVER_ASSET: &str = "main.js";
 /// the server repo) to ship an updated server. On startup the extension
 /// downloads and caches this version, replacing any previously cached one.
 const SERVER_VERSION: &str = "0.0.1";
+
+/// Name of the per-version cache directory for a given server version.
+fn version_dir(version: &str) -> String {
+    format!("{SERVER_DIR_PREFIX}{version}")
+}
+
+/// GitHub release tag corresponding to a given server version.
+fn release_tag(version: &str) -> String {
+    format!("v{version}")
+}
+
+/// Path to the cached server script within a version directory.
+fn script_path(version_dir: &str, asset: &str) -> String {
+    format!("{version_dir}/{asset}")
+}
+
+/// Whether `name` is a cached server-version directory other than the current one.
+fn is_outdated_version_dir(name: &str, current_version_dir: &str) -> bool {
+    name.starts_with(SERVER_DIR_PREFIX) && name != current_version_dir
+}
 
 struct Hyperlinks;
 
@@ -27,8 +48,8 @@ impl Hyperlinks {
     /// Returns the path to the cached server script, downloading it from the
     /// pinned GitHub release if it is not already present.
     fn server_script_path(&self, language_server_id: &LanguageServerId) -> Result<String> {
-        let version_dir = format!("hyperlinks-server-{SERVER_VERSION}");
-        let script_path = format!("{version_dir}/{SERVER_ASSET}");
+        let version_dir = version_dir(SERVER_VERSION);
+        let script_path = script_path(&version_dir, SERVER_ASSET);
 
         let already_cached = fs::metadata(&script_path).map_or(false, |stat| stat.is_file());
         if already_cached {
@@ -61,7 +82,7 @@ impl Hyperlinks {
 
 /// Downloads the pinned `main.js` release asset into `version_dir`.
 fn download_server(version_dir: &str, script_path: &str) -> Result<()> {
-    let tag = format!("v{SERVER_VERSION}");
+    let tag = release_tag(SERVER_VERSION);
 
     let release = zed::github_release_by_tag_name(SERVER_REPO, &tag)
         .map_err(|err| format!("failed to find release '{tag}' in {SERVER_REPO}: {err}"))?;
@@ -99,7 +120,7 @@ fn remove_outdated_versions(current_version_dir: &str) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with("hyperlinks-server-") && name != current_version_dir {
+        if is_outdated_version_dir(&name, current_version_dir) {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -141,3 +162,52 @@ impl zed::Extension for Hyperlinks {
 }
 
 zed::register_extension!(Hyperlinks);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_dir_is_prefixed() {
+        assert_eq!(version_dir("0.0.1"), "hyperlinks-server-0.0.1");
+        assert_eq!(version_dir("1.2.3"), "hyperlinks-server-1.2.3");
+    }
+
+    #[test]
+    fn release_tag_is_v_prefixed() {
+        assert_eq!(release_tag("0.0.1"), "v0.0.1");
+        assert_eq!(release_tag("10.0.0"), "v10.0.0");
+    }
+
+    #[test]
+    fn script_path_joins_dir_and_asset() {
+        assert_eq!(
+            script_path("hyperlinks-server-0.0.1", "main.js"),
+            "hyperlinks-server-0.0.1/main.js"
+        );
+    }
+
+    #[test]
+    fn outdated_dirs_are_detected() {
+        let current = version_dir("0.0.2");
+        assert!(is_outdated_version_dir("hyperlinks-server-0.0.1", &current));
+        assert!(is_outdated_version_dir("hyperlinks-server-0.9.9", &current));
+    }
+
+    #[test]
+    fn current_and_unrelated_dirs_are_not_outdated() {
+        let current = version_dir("0.0.2");
+        assert!(!is_outdated_version_dir("hyperlinks-server-0.0.2", &current));
+        assert!(!is_outdated_version_dir("target", &current));
+        assert!(!is_outdated_version_dir(".git", &current));
+        assert!(!is_outdated_version_dir("hyperlinks-other", &current));
+    }
+
+    #[test]
+    fn pinned_constants_compose_consistently() {
+        let dir = version_dir(SERVER_VERSION);
+        assert_eq!(script_path(&dir, SERVER_ASSET), "hyperlinks-server-0.0.1/main.js");
+        assert_eq!(release_tag(SERVER_VERSION), "v0.0.1");
+        assert!(!is_outdated_version_dir(&dir, &dir));
+    }
+}
