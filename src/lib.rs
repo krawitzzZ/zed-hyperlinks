@@ -36,6 +36,20 @@ fn is_outdated_version_dir(name: &str, current_version_dir: &str) -> bool {
     name.starts_with(SERVER_DIR_PREFIX) && name != current_version_dir
 }
 
+/// Under WASI, `std::env::current_dir()` returns a path that always starts with
+/// `/`. On Windows that yields an invalid path like `/C:/...`, so strip the
+/// leading slash there. See zed-industries/zed#15004.
+fn sanitize_windows_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    match zed::current_platform() {
+        (zed::Os::Windows, _) => path
+            .to_string_lossy()
+            .trim_start_matches('/')
+            .to_string()
+            .into(),
+        _ => path,
+    }
+}
+
 struct Hyperlinks;
 
 impl Hyperlinks {
@@ -49,41 +63,71 @@ impl Hyperlinks {
     /// pinned GitHub release if it is not already present.
     fn server_script_path(&self, language_server_id: &LanguageServerId) -> Result<String> {
         let version_dir = version_dir(SERVER_VERSION);
-        let script_path = script_path(&version_dir, SERVER_ASSET);
+        let relative_script = script_path(&version_dir, SERVER_ASSET);
 
-        let already_cached = fs::metadata(&script_path).map_or(false, |stat| stat.is_file());
+        let already_cached = fs::metadata(&relative_script).map_or(false, |stat| stat.is_file());
         if already_cached {
-            return Ok(script_path);
-        }
-
-        zed::set_language_server_installation_status(
-            language_server_id,
-            &LanguageServerInstallationStatus::Downloading,
-        );
-
-        if let Err(err) = download_server(&version_dir, &script_path) {
+            log(&format!("found cached server at '{relative_script}'"));
+        } else {
+            log(&format!(
+                "server not cached; downloading release '{}' from {SERVER_REPO}",
+                release_tag(SERVER_VERSION)
+            ));
             zed::set_language_server_installation_status(
                 language_server_id,
-                &LanguageServerInstallationStatus::Failed(err.clone()),
+                &LanguageServerInstallationStatus::Downloading,
             );
-            return Err(err);
+
+            if let Err(err) = download_server(&version_dir, &relative_script) {
+                log(&format!("ERROR downloading server: {err}"));
+                zed::set_language_server_installation_status(
+                    language_server_id,
+                    &LanguageServerInstallationStatus::Failed(err.clone()),
+                );
+                return Err(err);
+            }
+
+            remove_outdated_versions(&version_dir);
+            zed::set_language_server_installation_status(
+                language_server_id,
+                &LanguageServerInstallationStatus::None,
+            );
+            log(&format!("downloaded server to '{relative_script}'"));
         }
 
-        remove_outdated_versions(&version_dir);
+        // Zed launches the language server with the *project* directory as its
+        // working directory, not the extension's. A relative path would be
+        // resolved by Node against the wrong directory, so build an absolute
+        // path rooted at the extension's working directory.
+        let current_dir = std::env::current_dir()
+            .map_err(|err| format!("failed to resolve extension working directory: {err}"))?;
+        let absolute_script = sanitize_windows_path(current_dir.join(&relative_script))
+            .to_string_lossy()
+            .into_owned();
 
-        zed::set_language_server_installation_status(
-            language_server_id,
-            &LanguageServerInstallationStatus::None,
-        );
+        if !fs::metadata(&relative_script).map_or(false, |stat| stat.is_file()) {
+            return Err(format!(
+                "language server script missing at '{relative_script}' \
+                 (resolved to '{absolute_script}')"
+            ));
+        }
 
-        Ok(script_path)
+        log(&format!("launching server: '{absolute_script}'"));
+        Ok(absolute_script)
     }
+}
+
+/// Writes a diagnostic line to stderr, which Zed forwards to its process output.
+/// View these by launching Zed from a terminal with `zed --foreground`.
+fn log(message: &str) {
+    eprintln!("[hyperlinks] {message}");
 }
 
 /// Downloads the pinned `main.js` release asset into `version_dir`.
 fn download_server(version_dir: &str, script_path: &str) -> Result<()> {
     let tag = release_tag(SERVER_VERSION);
 
+    log(&format!("fetching release '{tag}' from {SERVER_REPO}"));
     let release = zed::github_release_by_tag_name(SERVER_REPO, &tag)
         .map_err(|err| format!("failed to find release '{tag}' in {SERVER_REPO}: {err}"))?;
 
@@ -95,6 +139,10 @@ fn download_server(version_dir: &str, script_path: &str) -> Result<()> {
 
     let _ = fs::create_dir_all(version_dir);
 
+    log(&format!(
+        "downloading '{}' -> '{script_path}'",
+        asset.download_url
+    ));
     zed::download_file(
         &asset.download_url,
         script_path,
