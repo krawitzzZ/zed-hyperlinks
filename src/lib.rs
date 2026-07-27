@@ -120,7 +120,7 @@ impl Hyperlinks {
 /// Writes a diagnostic line to stderr, which Zed forwards to its process output.
 /// View these by launching Zed from a terminal with `zed --foreground`.
 fn log(message: &str) {
-    eprintln!("[hyperlinks] {message}");
+    eprintln!("[hyperlinks-lsp] {message}");
 }
 
 /// Downloads the pinned `main.js` release asset into `version_dir`.
@@ -148,7 +148,12 @@ fn download_server(version_dir: &str, script_path: &str) -> Result<()> {
         script_path,
         zed::DownloadedFileType::Uncompressed,
     )
-    .map_err(|err| format!("failed to download '{SERVER_ASSET}' from {}: {err}", asset.download_url))?;
+    .map_err(|err| {
+        format!(
+            "failed to download '{SERVER_ASSET}' from {}: {err}",
+            asset.download_url
+        )
+    })?;
 
     if !fs::metadata(script_path).map_or(false, |stat| stat.is_file()) {
         return Err(format!(
@@ -245,7 +250,10 @@ mod tests {
     #[test]
     fn current_and_unrelated_dirs_are_not_outdated() {
         let current = version_dir("0.0.2");
-        assert!(!is_outdated_version_dir("hyperlinks-server-0.0.2", &current));
+        assert!(!is_outdated_version_dir(
+            "hyperlinks-server-0.0.2",
+            &current
+        ));
         assert!(!is_outdated_version_dir("target", &current));
         assert!(!is_outdated_version_dir(".git", &current));
         assert!(!is_outdated_version_dir("hyperlinks-other", &current));

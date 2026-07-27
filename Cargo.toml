@@ -1,6 +1,6 @@
 [package]
-name = "hyperlinks"
-version = "0.0.2"
+name = "hyperlinks-lsp"
+version = "0.0.3"
 edition = "2021"
 publish = false
 
