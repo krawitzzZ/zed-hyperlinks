@@ -15,10 +15,9 @@ returns a link for each match.
 
 The language server lives in a separate repository,
 [krawitzzZ/zed-hyperlinks-server](https://github.com/krawitzzZ/zed-hyperlinks-server),
-and is published as a GitHub release asset (`main.js`). On first use the extension
-downloads the pinned server version and caches it locally, then runs it with Zed's
-bundled Node. When the extension bumps its pinned server version, the new server is
-downloaded automatically and the previously cached version is removed.
+and is published to npm as [`hyperlinks-lsp`](https://www.npmjs.com/package/hyperlinks-lsp).
+On first use the extension installs the latest package version via Zed's npm APIs and
+runs it with Zed's bundled Node.
 
 Cmd-click (macOS) / Ctrl-click (Linux/Windows) a match to open the link.
 
@@ -29,7 +28,7 @@ below.
 ## Requirements
 
 - A recent version of Zed with LSP document link support.
-- Network access on first use (to download the language server); afterwards it is cached.
+- Network access on first use (to install the language server from npm); afterwards it is cached.
 
 ## Installation (dev extension)
 
@@ -43,7 +42,8 @@ Zed compiles the Rust/WASM part automatically.
 ## Configuration
 
 There is no per-extension settings UI in Zed, so rules are configured through the
-language server's settings in your `settings.json`, under the `hyperlinkRules` array:
+language server's **workspace settings** in your `settings.json`, under the
+`hyperlinkRules` array:
 
 ```json
 {
@@ -66,6 +66,10 @@ language server's settings in your `settings.json`, under the `hyperlinkRules` a
   }
 }
 ```
+
+These are forwarded via `language_server_workspace_configuration` (and then
+`workspace/didChangeConfiguration`). Optional `initialization_options` under the
+same `lsp.hyperlinks` key are forwarded separately if you ever need them.
 
 ### Rule fields
 

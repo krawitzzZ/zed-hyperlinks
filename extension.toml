@@ -1,6 +1,6 @@
 id = "hyperlinks-lsp"
 name = "Hyperlinks"
-version = "0.0.3"
+version = "0.0.4"
 schema_version = 1
 authors = ["Nikita Demin"]
 description = "Turn text into clickable links based on regex patterns."
